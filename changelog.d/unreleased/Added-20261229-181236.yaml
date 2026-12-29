@@ -1,0 +1,9 @@
+kind: Added
+body: |-
+  Custom CRIU configuration: `config.criu.customConfig` takes CRIU
+  configuration text for options that have no dedicated Helm value. It
+  applies to checkpoint and restore, and a snapshot keeps the text set
+  when it was checkpointed. It must not name an option Snapshot sets
+  itself. See
+  [Helm Chart Values](docs/reference/helm-values.md#agent-config-config).
+time: 2026-12-29T18:12:36Z

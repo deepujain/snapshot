@@ -526,8 +526,11 @@ func restoreScratchDir(workDir string) (string, func(), error) {
 // writeRestoreCRIUConf writes the CRIU config file for a restore, for the
 // options that cannot be passed via RPC. It is built from the manifest's
 // settings and never read from the checkpoint: CRIU applies the file over the
-// RPC options, so a file from the checkpoint could override them. libdir is
-// the injected bundle's, because the dump-time one points to the agent
+// RPC options, so a file from the checkpoint could override them. That
+// includes the custom configuration the manifest saved at checkpoint time,
+// which buildCRIUConf checks against the options Snapshot sets itself.
+// libdir is the
+// injected bundle's, because the dump-time one points to the agent
 // filesystem, unreachable inside the placeholder namespace. scratchDir is the
 // restore scratch from restoreScratchDir (workDir or a criu-restore-* temp).
 func writeRestoreCRIUConf(settings *types.CRIUSettings, scratchDir, criuBundleDir string) (string, error) {
@@ -535,7 +538,11 @@ func writeRestoreCRIUConf(settings *types.CRIUSettings, scratchDir, criuBundleDi
 		return "", fmt.Errorf("CRIU restore scratch directory is empty")
 	}
 	confPath := filepath.Join(scratchDir, "criu-restore.conf")
-	conf := overrideLibDir(buildCRIUConf(settings), filepath.Join(criuBundleDir, "criu-plugins"))
+	built, err := buildCRIUConf(settings)
+	if err != nil {
+		return "", err
+	}
+	conf := overrideLibDir(built, filepath.Join(criuBundleDir, "criu-plugins"))
 	if err := os.WriteFile(confPath, []byte(conf), 0644); err != nil {
 		return "", fmt.Errorf("write criu restore config to %s: %w", confPath, err)
 	}

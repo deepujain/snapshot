@@ -476,3 +476,58 @@ func TestWriteRestoreCRIUConf(t *testing.T) {
 		t.Fatal("expected an error without a scratch directory")
 	}
 }
+
+// The custom configuration saved in the manifest reaches the restore, ahead
+// of the lines Snapshot generates, and the bundle libdir still wins. A
+// manifest naming an option Snapshot sets itself is refused, so text saved
+// by an older agent, or edited into a manifest, cannot override the RPC
+// options.
+func TestWriteRestoreCRIUConfCustomConfig(t *testing.T) {
+	scratch := t.TempDir()
+	settings := &types.CRIUSettings{
+		LibDir:       "/usr/local/lib/snapshot/criu-plugins",
+		AllowUprobes: true,
+		CustomConfig: "display-stats",
+	}
+	path, err := writeRestoreCRIUConf(settings, scratch, "/tmp/snapshot-binaries")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "display-stats\nlibdir /tmp/snapshot-binaries/criu-plugins\nallow-uprobes\n"
+	if string(got) != want {
+		t.Fatalf("restore config = %q, want %q", got, want)
+	}
+
+	settings.CustomConfig = "tcp-established\n"
+	if _, err := writeRestoreCRIUConf(settings, scratch, "/tmp/snapshot-binaries"); err == nil {
+		t.Fatal("expected an error for custom config naming a Snapshot option")
+	}
+}
+
+// The checkpoint config carries the custom text even when no structured
+// setting generates a line, so BuildDumpOptions writes a criu.conf for it.
+func TestBuildCRIUConfCustomConfig(t *testing.T) {
+	conf, err := buildCRIUConf(&types.CRIUSettings{CustomConfig: "\n# stats\ndisplay-stats\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "# stats\ndisplay-stats\n"; conf != want {
+		t.Fatalf("checkpoint config = %q, want %q", conf, want)
+	}
+
+	conf, err = buildCRIUConf(&types.CRIUSettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf != "" {
+		t.Fatalf("checkpoint config without settings = %q, want empty", conf)
+	}
+
+	if _, err := buildCRIUConf(&types.CRIUSettings{CustomConfig: "leave-running\n"}); err == nil {
+		t.Fatal("expected an error for custom config naming a Snapshot option")
+	}
+}

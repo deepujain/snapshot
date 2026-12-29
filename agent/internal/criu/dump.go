@@ -193,7 +193,11 @@ func BuildDumpOptions(
 	}
 
 	// Write criu.conf for options that cannot be passed via RPC.
-	if confContent := buildCRIUConf(settings); confContent != "" {
+	confContent, err := buildCRIUConf(settings)
+	if err != nil {
+		return nil, err
+	}
+	if confContent != "" {
 		confPath := filepath.Join(checkpointDir, criuConfFilename)
 		if err := os.WriteFile(confPath, []byte(confContent), 0644); err != nil {
 			return nil, fmt.Errorf("failed to write criu.conf: %w", err)
@@ -290,11 +294,23 @@ func readLogTail(path string) string {
 	return "...<truncated>...\n" + string(content[len(content)-dumpLogTailMaxSize:])
 }
 
-func buildCRIUConf(c *types.CRIUSettings) string {
+// buildCRIUConf renders the criu.conf passed to CRIU for a checkpoint and
+// for a restore. The operator's custom configuration comes first and the
+// lines Snapshot generates from its structured settings after it, so where
+// the two could overlap the structured setting is the one CRIU reads last.
+// ValidateCustomConfig rejects the overlaps outright; the order keeps that
+// true even for a line the validation does not recognize as one.
+func buildCRIUConf(c *types.CRIUSettings) (string, error) {
 	if c == nil {
-		return ""
+		return "", nil
+	}
+	if err := c.ValidateCustomConfig(); err != nil {
+		return "", err
 	}
 	var content string
+	if custom := strings.TrimSpace(c.CustomConfig); custom != "" {
+		content += custom + "\n"
+	}
 	if c.LibDir != "" {
 		content += "libdir " + c.LibDir + "\n"
 	}
@@ -304,5 +320,5 @@ func buildCRIUConf(c *types.CRIUSettings) string {
 	if c.SkipInFlight {
 		content += "skip-in-flight\n"
 	}
-	return content
+	return content, nil
 }

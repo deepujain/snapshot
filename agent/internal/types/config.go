@@ -91,6 +91,9 @@ func (c *AgentConfig) Validate() error {
 			Message: fmt.Sprintf("unsupported imageIoMode %q; expected %q, %q, or empty", c.CRIU.ImageIoMode, "writeback", "direct"),
 		}
 	}
+	if err := c.CRIU.ValidateCustomConfig(); err != nil {
+		return err
+	}
 	if err := c.Checkpoint.Validate(); err != nil {
 		return err
 	}
@@ -313,6 +316,79 @@ type CRIUSettings struct {
 	LibDir            string `yaml:"libDir"`
 	AllowUprobes      bool   `yaml:"allowUprobes"`
 	SkipInFlight      bool   `yaml:"skipInFlight"`
+
+	// CustomConfig is additional CRIU configuration text, in CRIU config
+	// file syntax, for options that have no dedicated field above. The
+	// agent writes it into the criu.conf it passes to CRIU for both the
+	// checkpoint and the restore. Like the other settings here, the text
+	// in force at checkpoint time is saved in the snapshot manifest, and
+	// the restore uses that text, so a change applies only to snapshots
+	// taken after it.
+	CustomConfig string `yaml:"customConfig,omitempty"`
+}
+
+// reservedCRIUOptions are the CRIU options Snapshot sets itself, in config
+// file spelling: one for each CRIUSettings field, plus the options the agent
+// sets per checkpoint and restore. CRIU evaluates the config file it gets
+// over RPC after the RPC options, so a custom line naming one of these
+// would override the structured setting instead of filling a gap. Custom
+// config may not name them, in either spelling or negated with no-, so the
+// structured settings stay in control of the options they cover. Keep this
+// in sync with CRIUSettings and with the options set in agent/internal/criu.
+var reservedCRIUOptions = map[string]bool{
+	// CRIUSettings fields.
+	"ghost-limit": true, "verbosity": true, "log-level": true, "work-dir": true,
+	"auto-dedup": true, "lazy-pages": true, "shell-job": true,
+	"tcp-close": true, "tcp-established": true, "file-locks": true,
+	"orphan-pts-master": true, "ext-unix-sk": true, "link-remap": true,
+	"ext-masters": true, "manage-cgroups": true,
+	"manage-cgroups-mode": true, "image-io-mode": true,
+	"restore-sibling": true, "mntns-compat-mode": true,
+	"evasive-devices": true, "force-irmap": true, "libdir": true,
+	"allow-uprobes": true, "skip-in-flight": true,
+	// Options the agent sets itself for a checkpoint or a restore.
+	"tree": true, "root": true, "log-file": true, "leave-running": true,
+	"leave-stopped": true, "external": true, "ext-mount-map": true,
+	"ext-mnt-map": true, "skip-mnt": true, "freeze-cgroup": true,
+	"network-lock": true, "cgroup-root": true, "lsm-profile": true,
+	"lsm-mount-context": true, "images-dir": true, "inherit-fd": true,
+	"config": true, "config-file": true,
+}
+
+// ValidateCustomConfig rejects custom CRIU configuration that names an
+// option Snapshot sets itself. Anything else passes through unchecked: CRIU
+// reports an option it does not know when it reads the file, and only CRIU
+// knows the full set its build accepts.
+func (c *CRIUSettings) ValidateCustomConfig() error {
+	for _, line := range strings.Split(c.CustomConfig, "\n") {
+		option := customConfigOption(line)
+		if option == "" {
+			continue
+		}
+		if reservedCRIUOptions[option] || reservedCRIUOptions[strings.TrimPrefix(option, "no-")] {
+			return &ConfigError{
+				Field:   "criu.customConfig",
+				Message: fmt.Sprintf("criu.customConfig must not set %q: Snapshot sets that CRIU option itself, so use its dedicated config.criu value where one exists", option),
+			}
+		}
+	}
+	return nil
+}
+
+// customConfigOption names the option a CRIU config file line sets, or ""
+// for a blank line or a comment. CRIU config syntax is one option per line
+// without the leading --, with the argument, if any, after whitespace or
+// an =, and # starts a comment.
+func customConfigOption(line string) string {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasPrefix(line, "#") {
+		return ""
+	}
+	option := strings.Fields(line)[0]
+	if i := strings.IndexAny(option, "=#"); i >= 0 {
+		option = option[:i]
+	}
+	return strings.ReplaceAll(strings.ToLower(strings.TrimLeft(option, "-")), "_", "-")
 }
 
 // OverlaySettings is the static config for rootfs exclusions.

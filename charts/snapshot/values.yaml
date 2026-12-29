@@ -541,6 +541,18 @@ config:
     allowUprobes: true             # Leave enabled for kernel/userspace probe compatibility
     skipInFlight: true             # Skip in-flight TCP connections
 
+    # Additional CRIU configuration text, in CRIU config file syntax (one
+    # option per line, without the leading --), for options that have no
+    # dedicated value above. It applies to checkpoint and restore. The text
+    # in force at checkpoint time is saved in the snapshot and the restore
+    # uses that, so a change applies only to snapshots taken after it. It
+    # must not name an option Snapshot sets itself, such as tcp-established
+    # or libdir: the agent refuses to start if it does, so the dedicated
+    # values above stay in control of those options. Example:
+    # customConfig: |
+    #   display-stats
+    customConfig: ""
+
 # Alpha: pod groups (SNEP-324), which checkpoint a group of cooperating Pods
 # together and restore it. True turns pod groups on, with everything the chart
 # deploys for them. The chart installs their CRDs either way.

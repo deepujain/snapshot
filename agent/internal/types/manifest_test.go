@@ -54,9 +54,10 @@ func TestManifestRoundTrip(t *testing.T) {
 		"main",
 		CRIUDumpManifest{
 			CRIU: CRIUSettings{
-				LogLevel: 4,
-				ShellJob: true,
-				LibDir:   "/usr/lib/criu",
+				LogLevel:     4,
+				ShellJob:     true,
+				LibDir:       "/usr/lib/criu",
+				CustomConfig: "display-stats\n",
 			},
 			ExtMnt:   map[string]string{"/etc/hostname": "/etc/hostname", "/proc/acpi": "/dev/null"},
 			External: []string{"net[12345]:extNetNs"},
@@ -97,6 +98,11 @@ func TestManifestRoundTrip(t *testing.T) {
 	}
 	if loaded.CRIUDump.CRIU.ShellJob != true {
 		t.Error("CRIU.ShellJob should be true")
+	}
+	// The restore reads the custom configuration from the manifest, so the
+	// text saved at checkpoint time has to survive the round-trip.
+	if loaded.CRIUDump.CRIU.CustomConfig != "display-stats\n" {
+		t.Errorf("CRIU.CustomConfig = %q, want %q", loaded.CRIUDump.CRIU.CustomConfig, "display-stats\n")
 	}
 	if len(loaded.CRIUDump.ExtMnt) != 2 {
 		t.Errorf("ExtMnt count = %d, want 2", len(loaded.CRIUDump.ExtMnt))

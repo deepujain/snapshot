@@ -379,3 +379,8 @@ restarts the agent pod on each node.
 | `libDir`            | `/usr/local/lib/snapshot/criu-plugins` | CRIU plugin directory used by the chart.                                                 |
 | `allowUprobes`      | `true`                                 | Kernel/userspace probe compatibility.                                                    |
 | `skipInFlight`      | `true`                                 | Skip in-flight TCP connections.                                                          |
+| `customConfig`      | `""`                                   | Additional CRIU configuration text for options with no value above. See below.          |
+
+`config.criu.customConfig` holds CRIU configuration text in CRIU config file syntax: one option per line, without the leading `--`, with `#` for comments. Use it for a CRIU option that has no dedicated value above, instead of patching the deployment. The text applies to checkpoint and restore. The text in force at checkpoint time is saved in the snapshot, and the restore uses that text, so a change applies only to snapshots taken after it.
+
+The dedicated values take precedence. The text must not name an option Snapshot sets itself, such as `tcp-established` or `libdir`, in either spelling or negated with `no-`. The agent refuses to start if it does. Set those options through their dedicated values instead. CRIU reports an option it does not know when a checkpoint or restore reads the text, so a misspelled option fails the first checkpoint or restore that uses it, not the install.

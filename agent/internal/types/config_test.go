@@ -272,3 +272,53 @@ func TestPreserveLogsNeedsLimitsOnlyWhenEnabled(t *testing.T) {
 		})
 	}
 }
+
+// Custom CRIU configuration fills the gaps the dedicated values leave. It
+// must not name an option Snapshot sets itself: CRIU reads the config file
+// after the RPC options, so such a line would override the dedicated value
+// instead of deferring to it.
+func TestAgentConfigValidateCustomCRIUConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		custom string
+		ok     bool
+	}{
+		{name: "empty", custom: "", ok: true},
+		{name: "comments and blanks", custom: "# a comment\n\n  \n", ok: true},
+		{name: "option without a dedicated value", custom: "display-stats\n", ok: true},
+		{name: "option with an argument", custom: "irmap-scan-path /var/lib/data\n", ok: true},
+		{name: "negated option without a dedicated value", custom: "no-display-stats\n", ok: true},
+		{name: "dedicated value", custom: "tcp-established\n", ok: false},
+		{name: "negated dedicated value", custom: "no-tcp-established\n", ok: false},
+		{name: "dedicated value with an argument", custom: "libdir /tmp/plugins\n", ok: false},
+		{name: "dedicated value with an equals argument", custom: "ghost-limit=1024\n", ok: false},
+		{name: "log level alias", custom: "log-level 4\n", ok: false},
+		{name: "cgroup mode", custom: "manage-cgroups-mode ignore\n", ok: false},
+		{name: "option the agent sets per checkpoint", custom: "leave-running\n", ok: false},
+		{name: "nested config file", custom: "config /etc/criu/extra.conf\n", ok: false},
+		{name: "dedicated value with underscores", custom: "tcp_established\n", ok: false},
+		{name: "reserved after a valid line", custom: "display-stats\nshell-job\n", ok: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validAgentConfig()
+			cfg.CRIU.CustomConfig = tc.custom
+			err := cfg.Validate()
+			if tc.ok {
+				assert.NoError(t, err)
+				return
+			}
+			var configErr *ConfigError
+			require.ErrorAs(t, err, &configErr)
+			assert.Equal(t, "criu.customConfig", configErr.Field)
+		})
+	}
+}
+
+// The key the chart writes into the ConfigMap has to be the key the agent
+// reads, multiline text included.
+func TestCRIUSettingsParsesCustomConfig(t *testing.T) {
+	cfg := &AgentConfig{}
+	document := "criu:\n  customConfig: \"display-stats\\n# keep stats\\n\"\n"
+	require.NoError(t, yaml.Unmarshal([]byte(document), cfg))
+	assert.Equal(t, "display-stats\n# keep stats\n", cfg.CRIU.CustomConfig)
+}

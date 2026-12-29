@@ -108,3 +108,19 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: 'restoreMode: "staged"'
+
+  - it: renders no custom CRIU configuration by default
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: 'customConfig: ""'
+
+  - it: renders custom CRIU configuration text for the agent
+    set:
+      config.criu.customConfig: |
+        display-stats
+        # keep the stats
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: 'customConfig: "display-stats\\n# keep the stats\\n"'

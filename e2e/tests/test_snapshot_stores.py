@@ -14,7 +14,6 @@ by side. The tests that change chart values or wait for the sweep are
 from __future__ import annotations
 
 import json
-import os
 import time
 import uuid
 from dataclasses import dataclass, field

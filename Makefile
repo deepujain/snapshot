@@ -27,7 +27,7 @@ AGENT_PLATFORM ?= linux/amd64
 AGENT_BASE_PACKAGES = agent/compliance/base-packages$(if $(filter linux/arm64,$(AGENT_PLATFORM)),.arm64).tsv
 
 .PHONY: tidy generate test test-integration build lint verify-generate verify-crds verify-toc update-toc verify-troubleshooting-steps changelog verify-changelog check fmt add-license-headers \
-        verify-license-headers govulncheck helm-lint docker-build-agent docker-build-operator docker-build-pagebroker \
+        verify-license-headers govulncheck helm-lint python-lint docker-build-agent docker-build-operator docker-build-pagebroker \
         capture-base-packages verify-base-packages docker-export-agent-bundle \
         linux-build linux-test pagebroker-check-generated cpu-e2e
 
@@ -62,11 +62,16 @@ build:
 	$(MAKE) -C agent build
 	$(MAKE) -C operator build
 
-lint: $(GOLANGCI_LINT)
+lint: $(GOLANGCI_LINT) python-lint
 	$(MAKE) -C api lint
 	$(MAKE) -C coordinator lint
 	$(MAKE) -C agent lint
 	$(MAKE) -C operator lint
+
+# The Python that has no Go gate: the e2e suite, the benchmarks and the
+# licence-compliance script. Rules live in ruff.toml.
+python-lint: $(RUFF)
+	$(RUFF) check e2e benchmarks agent/compliance
 
 fmt:
 	$(MAKE) -C api fmt

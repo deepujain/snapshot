@@ -18,31 +18,19 @@ from kubernetes import client
 from kubernetes.client import ApiException
 
 from snapshot_e2e import k8s
-from snapshot_e2e.workloads import CHECKPOINT_DIR
-from snapshot_e2e.workloads import CHECKPOINT_READY
 from snapshot_e2e.workloads import CONTAINER
 from snapshot_e2e.workloads import CONTROL_DIR
 from snapshot_e2e.workloads import CUDA_HOLD
-from snapshot_e2e.workloads import EXIT_REQUEST
 from snapshot_e2e.workloads import FILE_TOKEN
-from snapshot_e2e.workloads import HOOKS_PORT
-from snapshot_e2e.workloads import HOOKS_PORT_NAME
-from snapshot_e2e.workloads import HOOKS_RESUME_PATH
-from snapshot_e2e.workloads import HOOKS_STATUS_PATH
 from snapshot_e2e.workloads import OBSERVATIONS
-from snapshot_e2e.workloads import RELEASE_MARKER
 from snapshot_e2e.workloads import RESTORE_DONE
 from snapshot_e2e.workloads import RESTORE_PROXY
-from snapshot_e2e.workloads import RESTORE_TOKEN_ENV
 from snapshot_e2e.workloads import SENTINEL_DIR
-from snapshot_e2e.workloads import SIGTERM_EXIT
-from snapshot_e2e.workloads import SOURCE_READY
+from snapshot_e2e.workloads import SOURCE_READY as SOURCE_READY
 from snapshot_e2e.workloads import TestRun
-from snapshot_e2e.workloads import add_release_dir
-from snapshot_e2e.workloads import multi_restore_pod
-from snapshot_e2e.workloads import restore_pod
+from snapshot_e2e.workloads import restore_pod as restore_pod
 from snapshot_e2e.workloads import restore_proxy
-from snapshot_e2e.workloads import source_pod
+from snapshot_e2e.workloads import source_pod as source_pod
 
 
 GROUP = "nvidia.com"
@@ -935,7 +923,8 @@ def condition_summary(cond: object) -> str:
     if isinstance(cond, dict):
         get = cond.get
     else:
-        get = lambda key, default=None: getattr(cond, key, default)
+        def get(key, default=None):
+            return getattr(cond, key, default)
     at = get("last_transition_time") or get("lastTransitionTime")
     if hasattr(at, "isoformat"):
         at = at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

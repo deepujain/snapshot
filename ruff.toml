@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Python lint for e2e/, benchmarks/ and agent/compliance/, run by
+# `make python-lint` (part of `make lint`). Start with pyflakes and the
+# basic pycodestyle errors, the same set ruff used to select by default;
+# name it here so a ruff upgrade cannot widen the gate on its own.
+# Formatting is not checked yet.
+target-version = "py312"
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# The benchmark hooks must be read from globals before the imports run, so
+# the imports cannot move to the top of the file.
+"benchmarks/workloads/sglang/app.py" = ["E402"]
+# The process-start mark and the mount report must print before the timing
+# helper is imported, so that import cannot move to the top of the file.
+"benchmarks/instrumentation/bench.py" = ["E402"]
+# These modules import pytest fixtures and then take them as test
+# parameters, which redefines the imported name in each signature.
+"e2e/tests/test_shared_snapshot_import.py" = ["F811"]
+"e2e/tests/test_shared_snapshot_import_s3.py" = ["F811"]
+"e2e/tests/test_shared_snapshot_namespaces.py" = ["F811"]
+"e2e/tests/test_snapshot_stores_s3.py" = ["F811"]

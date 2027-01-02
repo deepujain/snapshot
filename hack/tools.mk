@@ -13,6 +13,7 @@ override PROTOC_VERSION := 3.21.12
 PROTOC_RELEASE := 21.12
 MDTOC_VERSION          ?= v1.4.0
 CHANGIE_VERSION        ?= v1.27.0
+RUFF_VERSION           ?= 0.17.8
 SETUP_ENVTEST_VERSION  ?= v0.25.1
 # Matches the k8s.io/api version operator/go.mod pins, so the fake apiserver
 # understands the same schema the operator was built and tested against.
@@ -37,6 +38,8 @@ MDTOC          := $(TOOLS_BIN_DIR)/mdtoc
 MDTOC_VERSION_STAMP := $(TOOLS_BIN_DIR)/.mdtoc-version
 CHANGIE        := $(TOOLS_BIN_DIR)/changie
 SETUP_ENVTEST  := $(TOOLS_BIN_DIR)/setup-envtest
+RUFF           := $(TOOLS_BIN_DIR)/ruff
+RUFF_VERSION_STAMP := $(TOOLS_BIN_DIR)/.ruff-version
 
 # A tool that type-checks our source has to be built with at least our Go
 # version: golangci-lint refuses to start when it was built with an older one,
@@ -103,5 +106,32 @@ $(CHANGIE): force-changie-version-check
 $(SETUP_ENVTEST):
 	GOBIN=$(TOOLS_BIN_DIR) GOWORK=off go install sigs.k8s.io/controller-runtime/tools/setup-envtest@$(SETUP_ENVTEST_VERSION)
 
+# ruff ships as a tarball (ruff-<target>/ruff) per platform; extract just the
+# binary and check it against the checksum recorded here for that platform,
+# so a version bump updates both together. Recheck the version on every
+# invocation, like mdtoc, so a RUFF_VERSION update replaces a stale binary.
+RUFF_TARGET := $(subst amd64,x86_64,$(subst arm64,aarch64,$(SYSTEM_ARCH)))-$(if $(filter darwin,$(SYSTEM_NAME)),apple-darwin,unknown-linux-gnu)
+RUFF_SHA256_x86_64-unknown-linux-gnu  := eb8f0373b712c82e328f85665d1db98ca3442c7e3a7bf6ba64bc9cbaaf94d5d5
+RUFF_SHA256_aarch64-unknown-linux-gnu := 331d7d3e4a1c2f2faf54336f796c5b77f31befd57fab370b9eeec02b29c46e19
+RUFF_SHA256_x86_64-apple-darwin       := 5e195932481573e33ff329a081bf115d0f6aa551d81375810e6a23dcdedf6fb4
+RUFF_SHA256_aarch64-apple-darwin      := 4a03725c823daa642e533db3a50b8d76b11149626ec39b0bcc1ad4b356704f5b
+
+.PHONY: force-ruff-version-check
+force-ruff-version-check:
+
+$(RUFF): force-ruff-version-check
+	@if test ! -x "$@" || test ! -f "$(RUFF_VERSION_STAMP)" || \
+	    test "$$(cat "$(RUFF_VERSION_STAMP)")" != "$(RUFF_VERSION)"; then \
+	  set -e; mkdir -p $(TOOLS_BIN_DIR); tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	  curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 \
+	    https://github.com/astral-sh/ruff/releases/download/$(RUFF_VERSION)/ruff-$(RUFF_TARGET).tar.gz \
+	    -o "$$tmp/ruff.tar.gz"; \
+	  echo '$(RUFF_SHA256_$(RUFF_TARGET))  '"$$tmp/ruff.tar.gz" | \
+	    $(if $(filter darwin,$(SYSTEM_NAME)),shasum -a 256 -c -,sha256sum -c -); \
+	  tar -xzf "$$tmp/ruff.tar.gz" -C "$$tmp" --strip-components=1 ruff-$(RUFF_TARGET)/ruff; \
+	  install -m 755 "$$tmp/ruff" $@; \
+	  printf '%s\n' "$(RUFF_VERSION)" > "$(RUFF_VERSION_STAMP)"; \
+	fi
+
 .PHONY: install-tools
-install-tools: $(CONTROLLER_GEN) $(GOLANGCI_LINT) $(ADDLICENSE) $(GOVULNCHECK) $(HELM) $(MDTOC) $(CHANGIE) $(SETUP_ENVTEST)
+install-tools: $(CONTROLLER_GEN) $(GOLANGCI_LINT) $(ADDLICENSE) $(GOVULNCHECK) $(HELM) $(MDTOC) $(CHANGIE) $(SETUP_ENVTEST) $(RUFF)

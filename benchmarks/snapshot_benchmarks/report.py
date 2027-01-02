@@ -120,7 +120,9 @@ def render(results: list[dict]) -> str:
     if not current:
         return (_render_legacy(legacy) if legacy else "") + first_response_text
     headline, cold, restore, environment = [], [], [], []
-    f = lambda value: "-" if value is None else f"{value:.2f}"
+    def f(value):
+        return "-" if value is None else f"{value:.2f}"
+
     for r in current:
         model, engine, env = r["model"], r["engine"], r["environment"]
         topology = f"TP{model['tp']}"
